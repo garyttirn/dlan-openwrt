@@ -1,0 +1,11 @@
+#!/bin/sh
+# Usage: plc-keep-pairing <directory> <plchost command line>
+# After pairing, plchost writes the chip's new settings (with the new network
+# key) to user.pib.tmp. The start script moves them into user.pib when the
+# service stops or the device boots. But procd also starts plchost again by
+# itself when it ends (it ends when the bridge goes down), and a starting
+# plchost empties user.pib.tmp: the pairing is then gone at the next restart.
+# So save a valid user.pib.tmp here too, right before plchost starts.
+dir=$1; shift
+chkpib -q "$dir/user.pib.tmp" 2>/dev/null && mv "$dir/user.pib.tmp" "$dir/user.pib"
+exec "$@"

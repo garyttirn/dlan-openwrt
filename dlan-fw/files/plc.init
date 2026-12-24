@@ -110,6 +110,15 @@ set_mac_address() {
   fi
 }
 
+# Without devolo's factory data the settings file keeps the public default
+# network password. Replace it with a random one, which is never shown.
+set_random_nmk() {
+  chkpib -v "$1" | grep -q 'NMK.*(HomePlugAV)' || return 0
+  local key="$(tr -dc 'A-F0-9' </dev/urandom | head -c 32 | sed 's/../&:/g; s/:$//')"
+  [ "${#key}" -eq 47 ] && modpib -N "$key" "$1" >/dev/null && logger "random network password set"
+  ! chkpib -v "$1" | grep -q 'NMK.*(HomePlugAV)'
+}
+
 set_user_pib() {
   if [ ! -f "$PLCFW_PATH/user.pib" ]; then
     eval cp "\"$PLCFW_PATH/\${PLCFW_PIB_$MT:-$PLCFW_PIB}\"" /tmp/user.pib
@@ -119,6 +128,11 @@ set_user_pib() {
     if [ "$INMK" -eq 1 ]; then
       set_individual_nmk /tmp/user.pib
     fi
+    set_random_nmk /tmp/user.pib || {
+      logger "could not replace the default network password: powerline stays off"
+      rm -f /tmp/user.pib
+      return 1
+    }
     mv /tmp/user.pib "$PLCFW_PATH"
   fi
   update_dak "$PLCFW_PATH/user.pib"
@@ -219,6 +233,7 @@ start_service() {
     return 1
   }
   set_user_pib
+  [ -f "$PLCFW_PATH/user.pib" ] || return 1
   set_nftables
   logger "start PLC"
   activate
